@@ -1,0 +1,2270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PACERS — Run Anywhere. Run Together.</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Black+Ops+One&family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;400;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+  :root {
+    --neon-green: #FF8A00;
+    --neon-cyan: #FFB347;
+    --neon-pink: #FF5E3A;
+    --neon-yellow: #FFE45E;
+    --black: #110904;
+    --dark: #1a1008;
+    --dark2: #24160b;
+    --glass: rgba(255,138,0,0.05);
+    --glow-green: 0 0 5px #FF8A00, 0 0 12px #FF8A00;
+    --glow-cyan: 0 0 5px #FFB347, 0 0 12px #FFB347;
+    --glow-pink: 0 0 5px #FF5E3A, 0 0 12px #FF5E3A;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--dark);
+    color: #fff;
+    font-family: 'Rajdhani', sans-serif;
+    overflow-x: hidden;
+    cursor: none;
+  }
+
+  /* CUSTOM CURSOR */
+  #cursor {
+    position: fixed; width: 16px; height: 16px;
+    background: var(--neon-green); border-radius: 50%;
+    pointer-events: none; z-index: 9999;
+    transform: translate(-50%,-50%);
+    box-shadow: var(--glow-green);
+    transition: transform 0.1s, background 0.2s;
+  }
+  #cursor-trail {
+    position: fixed; width: 40px; height: 40px;
+    border: 1px solid var(--neon-green); border-radius: 50%;
+    pointer-events: none; z-index: 9998;
+    transform: translate(-50%,-50%);
+    opacity: 0.4;
+    transition: all 0.15s ease;
+  }
+
+  /* SCANLINES OVERLAY */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.08) 2px, rgba(0,0,0,0.08) 4px);
+    pointer-events: none; z-index: 9000;
+    animation: scanMove 8s linear infinite;
+  }
+  @keyframes scanMove { from{background-position:0 0} to{background-position:0 100px} }
+
+  /* NAV */
+  nav {
+    position: fixed; top:0; left:0; right:0; z-index: 1000;
+    display: flex; align-items:center; justify-content:space-between;
+    padding: 18px 48px;
+    background: rgba(0,0,0,0.85);
+    backdrop-filter: blur(20px);
+    border-bottom: 1px solid rgba(255,138,0,0.15);
+  }
+  .nav-logo {
+    font-family: 'Black Ops One', cursive;
+    font-size: 2rem; letter-spacing: 6px;
+    color: var(--neon-green);
+    text-shadow: var(--glow-green);
+    position: relative;
+  }
+  .nav-logo::after {
+    content: 'PACERS';
+    position: absolute; left:0; top:0;
+    color: var(--neon-cyan); opacity:0;
+    animation: glitch1 3.5s infinite;
+    clip-path: polygon(0 30%, 100% 30%, 100% 50%, 0 50%);
+  }
+  @keyframes glitch1 {
+    0%,94%,100%{opacity:0;transform:translate(0)}
+    95%{opacity:0.8;transform:translate(-3px,1px)}
+    96%{opacity:0.8;transform:translate(3px,-1px)}
+    97%{opacity:0;transform:translate(0)}
+  }
+  .nav-links { display:flex; gap:32px; align-items:center; }
+  .nav-links a {
+    color: rgba(255,255,255,0.6); text-decoration:none;
+    font-family: 'Rajdhani'; font-weight:600; font-size:0.95rem;
+    letter-spacing:2px; text-transform:uppercase;
+    transition: color 0.3s, text-shadow 0.3s;
+  }
+  .nav-links a:hover { color: var(--neon-green); text-shadow: var(--glow-green); }
+  .nav-role-wrap {
+    display:flex;
+    align-items:center;
+    gap:12px;
+  }
+  .mode-badge {
+    display:none;
+    padding:6px 10px;
+    font-family:'Share Tech Mono';
+    font-size:0.62rem;
+    letter-spacing:1px;
+    text-transform:uppercase;
+    border:1px solid rgba(255,255,255,0.25);
+    color:rgba(255,255,255,0.75);
+    background:rgba(255,255,255,0.06);
+  }
+  .mode-badge.show { display:inline-block; }
+  .mode-badge.runner {
+    border-color: var(--neon-cyan);
+    color: var(--neon-cyan);
+    background: rgba(255,179,71,0.12);
+  }
+  .mode-badge.admin {
+    border-color: var(--neon-yellow);
+    color: var(--neon-yellow);
+    background: rgba(255,228,94,0.12);
+  }
+  .nav-cta {
+    background: transparent; border: 1.5px solid var(--neon-green);
+    color: var(--neon-green); padding: 10px 28px;
+    font-family: 'Orbitron'; font-size:0.8rem; font-weight:700;
+    letter-spacing:2px; cursor:pointer;
+    text-transform:uppercase; transition: all 0.3s;
+    clip-path: polygon(8px 0%, 100% 0%, calc(100% - 8px) 100%, 0% 100%);
+  }
+  .nav-cta:hover {
+    background: var(--neon-green); color: #000;
+    box-shadow: var(--glow-green);
+  }
+
+  /* HERO */
+  #hero {
+    min-height: 100vh; display:flex; flex-direction:column;
+    align-items:center; justify-content:center;
+    position: relative; overflow:hidden;
+    padding-top: 80px;
+  }
+  .hero-bg {
+    position: absolute; inset:0;
+    background: radial-gradient(ellipse at 50% 50%, rgba(255,138,0,0.05) 0%, transparent 70%),
+                radial-gradient(ellipse at 80% 20%, rgba(255,179,71,0.04) 0%, transparent 50%),
+                var(--dark);
+  }
+  /* SVG running track path on hero */
+  .hero-track {
+    position:absolute; inset:0; pointer-events:none;
+  }
+  .track-path {
+    fill:none; stroke: var(--neon-green); stroke-width:1.5;
+    stroke-dasharray: 2000; stroke-dashoffset: 2000;
+    opacity:0.25;
+    animation: drawTrack 4s ease forwards 0.5s;
+  }
+  .track-path-glow {
+    fill:none; stroke: var(--neon-green); stroke-width:3;
+    stroke-dasharray: 2000; stroke-dashoffset: 2000;
+    opacity:0.08; filter:blur(4px);
+    animation: drawTrack 4s ease forwards 0.5s;
+  }
+  @keyframes drawTrack {
+    to { stroke-dashoffset: 0; }
+  }
+
+  .runner-dot {
+    position:absolute;
+    width:10px; height:10px;
+    background: var(--neon-green);
+    border-radius:50%;
+    box-shadow: var(--glow-green);
+    animation: runAlongTrack 6s linear infinite 3s;
+    offset-path: path('M 100 500 Q 300 100 600 200 Q 900 300 800 500 Q 700 700 500 600 Q 300 500 100 500');
+    offset-distance: 0%;
+  }
+  @keyframes runAlongTrack {
+    from { offset-distance: 0% }
+    to { offset-distance: 100% }
+  }
+
+  .hero-eyebrow {
+    font-family: 'Share Tech Mono'; font-size:0.85rem;
+    color: var(--neon-cyan); letter-spacing:4px;
+    text-transform:uppercase; margin-bottom:24px;
+    opacity:0; animation: fadeUp 1s ease forwards 0.3s;
+  }
+  .hero-title {
+    font-family: 'Black Ops One', cursive;
+    font-size: clamp(5rem, 14vw, 11rem);
+    line-height: 0.9; text-align:center;
+    letter-spacing: 8px;
+    position: relative; z-index:1;
+    opacity:0; animation: fadeUp 1s ease forwards 0.5s;
+  }
+  .hero-title .line1 { color: #fff; display:block; }
+  .hero-title .line2 {
+    color: var(--neon-green);
+    text-shadow: var(--glow-green);
+    display:block;
+    position:relative;
+  }
+  /* Glitch on PACERS title */
+  .hero-title .line2::before {
+    content: attr(data-text);
+    position:absolute; left:0; top:0; width:100%;
+    color: var(--neon-cyan);
+    animation: titleGlitch 4s infinite;
+    clip-path: polygon(0 20%, 100% 20%, 100% 40%, 0 40%);
+    opacity:0;
+  }
+  .hero-title .line2::after {
+    content: attr(data-text);
+    position:absolute; left:0; top:0; width:100%;
+    color: var(--neon-pink);
+    animation: titleGlitch2 4s infinite;
+    clip-path: polygon(0 60%, 100% 60%, 100% 80%, 0 80%);
+    opacity:0;
+  }
+  @keyframes titleGlitch {
+    0%,88%,100%{opacity:0;transform:translate(0)} 90%{opacity:1;transform:translate(-4px,2px)} 92%{opacity:1;transform:translate(4px,-2px)} 94%{opacity:0}
+  }
+  @keyframes titleGlitch2 {
+    0%,90%,100%{opacity:0;transform:translate(0)} 92%{opacity:1;transform:translate(4px,2px)} 94%{opacity:1;transform:translate(-4px,-2px)} 96%{opacity:0}
+  }
+
+  .hero-sub {
+    font-family:'Rajdhani'; font-size:1.3rem; font-weight:300;
+    color:rgba(255,255,255,0.5); letter-spacing:3px;
+    text-align:center; margin-top:16px; margin-bottom:48px;
+    opacity:0; animation: fadeUp 1s ease forwards 0.8s;
+  }
+
+  .hero-ctas {
+    display:flex; gap:20px; flex-wrap:wrap; justify-content:center;
+    opacity:0; animation: fadeUp 1s ease forwards 1s;
+  }
+  .btn-primary {
+    background: var(--neon-green); color:#000;
+    padding: 16px 44px;
+    font-family:'Orbitron'; font-weight:900; font-size:0.9rem;
+    letter-spacing:3px; text-transform:uppercase;
+    border:none; cursor:pointer;
+    clip-path: polygon(12px 0%, 100% 0%, calc(100% - 12px) 100%, 0% 100%);
+    transition: all 0.3s;
+    box-shadow: var(--glow-green);
+    text-decoration:none; display:inline-block;
+  }
+  .btn-primary:hover { transform:scale(1.05); box-shadow: 0 0 30px #FF8A00, 0 0 60px #FF8A00; }
+  .btn-outline {
+    background:transparent;
+    border: 1.5px solid rgba(255,255,255,0.3);
+    color:#fff; padding:16px 44px;
+    font-family:'Orbitron'; font-weight:700; font-size:0.9rem;
+    letter-spacing:3px; text-transform:uppercase;
+    cursor:pointer;
+    clip-path: polygon(12px 0%, 100% 0%, calc(100% - 12px) 100%, 0% 100%);
+    transition: all 0.3s; text-decoration:none; display:inline-block;
+  }
+  .btn-outline:hover { border-color: var(--neon-cyan); color: var(--neon-cyan); box-shadow: var(--glow-cyan); }
+
+  .scroll-hint {
+    position:absolute; bottom:40px;
+    display:flex; flex-direction:column; align-items:center; gap:8px;
+    opacity:0.4; animation: pulse 2s infinite;
+    font-family:'Share Tech Mono'; font-size:0.7rem; letter-spacing:2px; color:#fff;
+  }
+  .scroll-hint-line {
+    width:1px; height:50px;
+    background: linear-gradient(to bottom, rgba(255,138,0,0.8), transparent);
+    animation: scrollLine 2s ease infinite;
+  }
+  @keyframes scrollLine { 0%{height:0;opacity:1} 100%{height:50px;opacity:0} }
+  @keyframes pulse { 0%,100%{opacity:0.4} 50%{opacity:0.8} }
+
+  /* QUOTES TICKER */
+  .quotes-bar {
+    background: rgba(255,138,0,0.06);
+    border-top: 1px solid rgba(255,138,0,0.2);
+    border-bottom: 1px solid rgba(255,138,0,0.2);
+    padding: 14px 0; overflow:hidden;
+    position:relative;
+  }
+  .quotes-track {
+    display:flex; gap:80px; width:max-content;
+    animation: tickerScroll 90s linear infinite;
+  }
+  .quotes-track span {
+    font-family:'Share Tech Mono'; font-size:0.8rem;
+    color: var(--neon-green); letter-spacing:2px;
+    white-space:nowrap;
+  }
+  .quotes-track span em { color: var(--neon-cyan); font-style:normal; }
+  @keyframes tickerScroll {
+    from{transform:translateX(0)} to{transform:translateX(-50%)}
+  }
+
+  /* CHOOSE PATH */
+  #choose-path {
+    padding: 120px 48px;
+    position:relative;
+  }
+  .section-label {
+    font-family:'Share Tech Mono'; font-size:0.75rem;
+    color: var(--neon-cyan); letter-spacing:4px;
+    text-transform:uppercase; margin-bottom:16px;
+  }
+  .section-title {
+    font-family:'Black Ops One'; font-size: clamp(2.5rem, 5vw, 4rem);
+    line-height:1; margin-bottom:60px;
+  }
+  .path-grid {
+    display:grid; grid-template-columns:1fr 1fr; gap:2px;
+    max-width: 1100px; margin:0 auto;
+  }
+  .path-card {
+    position:relative; overflow:hidden;
+    padding: 70px 50px;
+    background: var(--glass);
+    border: 1px solid rgba(255,255,255,0.05);
+    cursor:pointer; transition: all 0.4s;
+    opacity:0; transform:translateX(-60px);
+    transition: opacity 0.6s ease, transform 0.6s ease, background 0.4s;
+  }
+  .path-card:nth-child(2) { transform:translateX(60px); }
+  .path-card.visible { opacity:1; transform:translateX(0); }
+  .path-card::before {
+    content:''; position:absolute; inset:0;
+    background: linear-gradient(135deg, rgba(255,138,0,0.05) 0%, transparent 60%);
+    opacity:0; transition:opacity 0.4s;
+  }
+  .path-card:hover::before { opacity:1; }
+  .path-card:hover { border-color: var(--neon-green); box-shadow: inset 0 0 30px rgba(255,138,0,0.05); }
+  .path-card:nth-child(2):hover { border-color: var(--neon-cyan); box-shadow: inset 0 0 30px rgba(255,179,71,0.05); }
+  .path-card:nth-child(2)::before { background: linear-gradient(135deg, rgba(255,179,71,0.05) 0%, transparent 60%); }
+  .path-icon { font-size:4rem; margin-bottom:24px; display:block; }
+  .path-card h3 {
+    font-family:'Black Ops One'; font-size:2.5rem;
+    margin-bottom:16px; letter-spacing:2px;
+  }
+  .path-card:nth-child(1) h3 { color: var(--neon-green); text-shadow: var(--glow-green); }
+  .path-card:nth-child(2) h3 { color: var(--neon-cyan); text-shadow: var(--glow-cyan); }
+  .path-card p { color:rgba(255,255,255,0.5); font-size:1.1rem; font-weight:300; line-height:1.7; margin-bottom:32px; }
+  .path-btn {
+    display:inline-flex; align-items:center; gap:12px;
+    font-family:'Orbitron'; font-size:0.8rem; font-weight:700;
+    letter-spacing:2px; text-transform:uppercase;
+    border:none; background:none; cursor:pointer;
+    transition: gap 0.3s;
+  }
+  .path-card:nth-child(1) .path-btn { color: var(--neon-green); }
+  .path-card:nth-child(2) .path-btn { color: var(--neon-cyan); }
+  .path-btn:hover { gap:20px; }
+  .path-card .corner {
+    position:absolute; bottom:0; right:0;
+    width:80px; height:80px;
+    border-top: 1px solid rgba(255,138,0,0.2);
+    border-left: 1px solid rgba(255,138,0,0.2);
+  }
+
+  /* HOW IT WORKS — 4 STEPS 2x2 */
+  #how-it-works {
+    padding: 120px 48px;
+    background: radial-gradient(ellipse at center, rgba(255,138,0,0.03) 0%, transparent 70%);
+    position:relative;
+  }
+  #how-it-works::before {
+    content:'';
+    position:absolute; top:0; left:0; right:0;
+    height:1px; background: linear-gradient(90deg, transparent, var(--neon-green), transparent);
+  }
+  .steps-grid {
+    display:grid; grid-template-columns:1fr 1fr;
+    gap:2px; max-width:1100px; margin:0 auto;
+  }
+  .step-card {
+    padding: 60px 50px;
+    background: rgba(255,255,255,0.02);
+    border: 1px solid rgba(255,255,255,0.04);
+    position:relative; overflow:hidden;
+    opacity:0; transform: scale(0.9);
+    transition: opacity 0.6s ease, transform 0.6s ease;
+  }
+  .step-card.visible { opacity:1; transform:scale(1); }
+  .step-card:nth-child(1) { transition-delay:0s; }
+  .step-card:nth-child(2) { transition-delay:0.15s; }
+  .step-card:nth-child(3) { transition-delay:0.3s; }
+  .step-card:nth-child(4) { transition-delay:0.45s; }
+  .step-num {
+    font-family:'Orbitron'; font-size:5rem; font-weight:900;
+    color:rgba(255,255,255,0.04); position:absolute;
+    right:30px; top:20px; line-height:1;
+  }
+  .step-icon-wrap {
+    width:56px; height:56px; margin-bottom:24px;
+    display:flex; align-items:center; justify-content:center;
+    border: 1px solid rgba(255,138,0,0.3);
+    position:relative;
+    clip-path: polygon(6px 0%, 100% 0%, calc(100% - 6px) 100%, 0% 100%);
+  }
+  .step-icon-wrap::before {
+    content:''; position:absolute; inset:-1px;
+    background: linear-gradient(135deg, var(--neon-green), transparent);
+    opacity:0.2;
+    clip-path: polygon(6px 0%, 100% 0%, calc(100% - 6px) 100%, 0% 100%);
+  }
+  .step-icon {
+    width:20px;
+    height:20px;
+    display:block;
+    position:relative;
+  }
+  .step-icon.search {
+    border:2px solid var(--neon-green);
+    border-radius:50%;
+  }
+  .step-icon.search::after {
+    content:'';
+    position:absolute;
+    width:9px;
+    height:2px;
+    background:var(--neon-green);
+    right:-7px;
+    bottom:-1px;
+    transform: rotate(40deg);
+    border-radius:2px;
+  }
+  .step-icon.check {
+    border-left:3px solid var(--neon-cyan);
+    border-bottom:3px solid var(--neon-cyan);
+    width:18px;
+    height:12px;
+    transform: rotate(-45deg) translateY(1px);
+  }
+  .step-icon.form {
+    border:2px solid var(--neon-pink);
+    border-radius:2px;
+  }
+  .step-icon.form::before,
+  .step-icon.form::after {
+    content:'';
+    position:absolute;
+    left:3px;
+    right:3px;
+    height:2px;
+    background:var(--neon-pink);
+  }
+  .step-icon.form::before { top:5px; }
+  .step-icon.form::after { top:11px; }
+  .step-icon.flag {
+    width:20px;
+    height:20px;
+  }
+  .step-icon.flag::before {
+    content:'';
+    position:absolute;
+    left:4px;
+    top:2px;
+    width:2px;
+    height:16px;
+    background:var(--neon-yellow);
+  }
+  .step-icon.flag::after {
+    content:'';
+    position:absolute;
+    left:6px;
+    top:3px;
+    width:10px;
+    height:7px;
+    border:1px solid var(--neon-yellow);
+    background:rgba(255,228,94,0.15);
+    clip-path: polygon(0 0, 100% 15%, 75% 50%, 100% 85%, 0 100%);
+  }
+  .step-card h4 {
+    font-family:'Orbitron'; font-size:1rem; font-weight:700;
+    letter-spacing:3px; text-transform:uppercase;
+    color: var(--neon-green); margin-bottom:12px;
+  }
+  .step-card h3 {
+    font-family:'Black Ops One'; font-size:2rem;
+    margin-bottom:16px; color:#fff;
+  }
+  .step-card p { color:rgba(255,255,255,0.45); line-height:1.7; font-size:1rem; }
+
+  /* VERTICAL CONNECTING LINE between steps */
+  .steps-connector {
+    display:flex; align-items:center; justify-content:center;
+    grid-column: 1 / -1;
+    height:40px;
+    position:relative;
+  }
+  .steps-connector::before {
+    content:''; position:absolute;
+    left:25%; right:25%; height:1px;
+    background: linear-gradient(90deg, transparent, var(--neon-green), transparent);
+  }
+
+  /* MAP SECTION */
+  #map-section {
+    padding: 120px 48px;
+    position:relative;
+  }
+  #map-section::before {
+    content:'';
+    position:absolute; top:0; left:0; right:0;
+    height:1px; background: linear-gradient(90deg, transparent, var(--neon-cyan), transparent);
+  }
+  #map {
+    width:100%; height:600px;
+    border: 1px solid rgba(255,138,0,0.2);
+    position:relative;
+    filter: saturate(0.3) brightness(0.8);
+    transition: filter 0.5s;
+  }
+  #map:hover { filter: saturate(0.5) brightness(1); }
+  /* Dark map tiles via CSS */
+  .leaflet-tile { filter: invert(1) hue-rotate(180deg) brightness(0.85) saturate(0.5); }
+  .leaflet-container { background: #0a0a0a; }
+  .map-overlay-label {
+    position:absolute; top:20px; left:20px; z-index:500;
+    background: rgba(0,0,0,0.85);
+    border: 1px solid rgba(255,138,0,0.3);
+    padding: 12px 20px;
+    font-family:'Share Tech Mono'; font-size:0.75rem;
+    color: var(--neon-green); letter-spacing:2px;
+    pointer-events:none;
+  }
+  .map-legend {
+    display:flex; gap:32px; margin-top:24px; flex-wrap:wrap;
+  }
+  .legend-item {
+    display:flex; align-items:center; gap:10px;
+    font-family:'Share Tech Mono'; font-size:0.75rem;
+    color:rgba(255,255,255,0.5); letter-spacing:1px;
+  }
+  .legend-dot {
+    width:10px; height:10px; border-radius:50%;
+    box-shadow: 0 0 8px currentColor;
+  }
+
+  /* RUN CLUBS DIRECTORY */
+  #clubs {
+    padding: 120px 48px;
+    background: rgba(0,0,0,0.5);
+    position:relative;
+  }
+  #clubs::before {
+    content:'';
+    position:absolute; top:0; left:0; right:0;
+    height:1px; background: linear-gradient(90deg, transparent, var(--neon-pink), transparent);
+  }
+  .clubs-header {
+    display:flex; align-items:flex-end; justify-content:space-between;
+    margin-bottom:48px; flex-wrap:wrap; gap:20px;
+  }
+  .clubs-filter {
+    display:flex; gap:12px; flex-wrap:wrap;
+  }
+  .filter-btn {
+    background:transparent;
+    border: 1px solid rgba(255,255,255,0.15);
+    color:rgba(255,255,255,0.5);
+    padding:8px 20px;
+    font-family:'Share Tech Mono'; font-size:0.75rem;
+    letter-spacing:2px; text-transform:uppercase;
+    cursor:pointer; transition:all 0.3s;
+  }
+  .filter-btn:hover, .filter-btn.active {
+    border-color: var(--neon-green); color: var(--neon-green);
+    box-shadow: 0 0 15px rgba(255,138,0,0.2);
+  }
+  .clubs-grid {
+    display:grid;
+    grid-template-columns: repeat(2, minmax(0,1fr));
+    gap:18px;
+    max-width: 1180px;
+    margin: 0 auto;
+  }
+  .club-card {
+    background: rgba(255,255,255,0.02);
+    border: 1px solid rgba(255,255,255,0.05);
+    padding:28px; cursor:pointer;
+    transition:all 0.4s; position:relative; overflow:hidden;
+    opacity:0; transform:translateY(40px);
+    transition: opacity 0.5s ease, transform 0.5s ease, border-color 0.3s, box-shadow 0.3s;
+  }
+  .club-card.visible { opacity:1; transform:translateY(0); }
+  .club-card:hover {
+    border-color: rgba(255,138,0,0.4);
+    box-shadow: 0 0 30px rgba(255,138,0,0.05);
+    background: rgba(255,138,0,0.03);
+  }
+  .club-card::after {
+    content:''; position:absolute;
+    top:0; left:-100%; width:100%; height:1px;
+    background: linear-gradient(90deg, transparent, var(--neon-green), transparent);
+    transition:left 0.4s;
+  }
+  .club-card:hover::after { left:100%; }
+  .club-top { display:flex; align-items:center; justify-content:space-between; margin-bottom:14px; }
+  .club-avatar {
+    width:50px; height:50px;
+    display:flex; align-items:center; justify-content:center;
+    font-size:1.5rem;
+    background: rgba(255,138,0,0.08);
+    border: 1px solid rgba(255,138,0,0.2);
+    clip-path: polygon(6px 0%, 100% 0%, calc(100% - 6px) 100%, 0% 100%);
+  }
+  .club-badge {
+    font-family:'Share Tech Mono'; font-size:0.65rem;
+    padding:4px 10px; letter-spacing:1px;
+    text-transform:uppercase;
+  }
+  .badge-hot { background:rgba(255,94,58,0.15); color:var(--neon-pink); border:1px solid rgba(255,94,58,0.3); }
+  .badge-new { background:rgba(255,179,71,0.1); color:var(--neon-cyan); border:1px solid rgba(255,179,71,0.3); }
+  .badge-active { background:rgba(255,138,0,0.1); color:var(--neon-green); border:1px solid rgba(255,138,0,0.3); }
+  .club-name {
+    font-family:'Black Ops One'; font-size:1.3rem;
+    margin-bottom:6px; color:#fff;
+  }
+  .club-location {
+    font-family:'Share Tech Mono'; font-size:0.75rem;
+    color:rgba(255,255,255,0.4); letter-spacing:1px;
+    margin-bottom:18px;
+  }
+  .club-stats {
+    display:flex;
+    gap:14px;
+    margin-bottom:18px;
+    padding:10px 0;
+    border-top:1px solid rgba(255,255,255,0.05);
+    border-bottom:1px solid rgba(255,255,255,0.05);
+  }
+  .club-stat { flex:1; text-align:left; }
+  .club-stat-val {
+    font-family:'Orbitron'; font-size:1.3rem; font-weight:900;
+    color: var(--neon-green); display:block;
+  }
+  .club-stat-label {
+    font-family:'Share Tech Mono'; font-size:0.65rem;
+    color:rgba(255,255,255,0.35); letter-spacing:1px;
+  }
+  .club-bar-wrap { margin-bottom:18px; }
+  .club-bar-label { font-family:'Share Tech Mono'; font-size:0.65rem; color:rgba(255,255,255,0.4); margin-bottom:6px; display:flex; justify-content:space-between; }
+  .club-bar { height:3px; background:rgba(255,255,255,0.07); border-radius:2px; overflow:hidden; }
+  .club-bar-fill { height:100%; background: var(--neon-green); border-radius:2px; transition: width 1s ease; box-shadow:0 0 6px var(--neon-green); }
+  .club-join-btn {
+    width:100%; background:transparent;
+    border: 1px solid rgba(255,138,0,0.3); color: var(--neon-green);
+    padding:12px; font-family:'Orbitron'; font-size:0.75rem;
+    font-weight:700; letter-spacing:2px; text-transform:uppercase;
+    cursor:pointer; transition:all 0.3s;
+    clip-path: polygon(8px 0%, 100% 0%, calc(100% - 8px) 100%, 0% 100%);
+  }
+  .club-join-btn:hover {
+    background: var(--neon-green); color:#000;
+    box-shadow: var(--glow-green);
+  }
+  .upcoming-runs {
+    max-width:1180px;
+    margin:28px auto 0;
+    border:1px solid rgba(255,138,0,0.15);
+    background:rgba(255,138,0,0.03);
+    padding:20px;
+  }
+  .upcoming-runs h3 {
+    font-family:'Orbitron';
+    font-size:0.9rem;
+    letter-spacing:2px;
+    color:var(--neon-green);
+    text-transform:uppercase;
+    margin-bottom:14px;
+  }
+  .upcoming-runs-list {
+    display:grid;
+    grid-template-columns: repeat(2, minmax(0,1fr));
+    gap:12px;
+  }
+  .run-row {
+    border:1px solid rgba(255,255,255,0.08);
+    background:rgba(0,0,0,0.45);
+    padding:14px;
+    display:grid;
+    grid-template-columns:1fr auto;
+    gap:12px;
+    align-items:center;
+  }
+  .run-row h5 {
+    font-family:'Black Ops One';
+    font-size:1.15rem;
+    letter-spacing:1px;
+    margin-bottom:4px;
+  }
+  .run-meta {
+    font-family:'Share Tech Mono';
+    font-size:0.68rem;
+    color:rgba(255,255,255,0.45);
+    letter-spacing:1px;
+    margin-bottom:6px;
+  }
+  .run-signups {
+    font-family:'Orbitron';
+    font-size:0.8rem;
+    color:var(--neon-cyan);
+    letter-spacing:1px;
+  }
+  .run-join-btn {
+    border:1px solid rgba(255,179,71,0.35);
+    color:var(--neon-cyan);
+    background:transparent;
+    font-family:'Orbitron';
+    font-size:0.7rem;
+    letter-spacing:1px;
+    text-transform:uppercase;
+    padding:9px 12px;
+    cursor:pointer;
+  }
+  .run-join-btn:hover { background:var(--neon-cyan); color:#000; }
+
+  /* STATS SECTION */
+  #stats {
+    padding: 100px 48px;
+    background: rgba(255,138,0,0.03);
+    border-top: 1px solid rgba(255,138,0,0.12);
+    border-bottom: 1px solid rgba(255,138,0,0.12);
+  }
+  .stats-row { display:grid; grid-template-columns:repeat(4,1fr); gap:2px; max-width:1100px; margin:0 auto; }
+  .stat-block { padding:40px 32px; text-align:center; border:1px solid rgba(255,255,255,0.04); }
+  .stat-num {
+    font-family:'Orbitron'; font-size:3.5rem; font-weight:900;
+    color: var(--neon-green); display:block;
+    text-shadow: var(--glow-green);
+  }
+  .stat-unit { font-size:2rem; }
+  .stat-name {
+    font-family:'Share Tech Mono'; font-size:0.75rem;
+    color:rgba(255,255,255,0.4); letter-spacing:3px;
+    text-transform:uppercase; margin-top:8px; display:block;
+  }
+
+  /* CHART SECTION */
+  #analytics {
+    padding: 120px 48px;
+    position:relative;
+  }
+  .chart-grid { display:grid; grid-template-columns:1fr 1fr; gap:24px; max-width:1100px; margin:0 auto; }
+  .chart-card {
+    background:rgba(255,255,255,0.02);
+    border:1px solid rgba(255,255,255,0.06);
+    padding:32px;
+  }
+  .chart-card h4 {
+    font-family:'Share Tech Mono'; font-size:0.8rem;
+    color: var(--neon-cyan); letter-spacing:2px;
+    text-transform:uppercase; margin-bottom:24px;
+  }
+
+  /* ADMIN SECTION */
+  #admin {
+    padding: 120px 48px;
+    background: rgba(0,0,0,0.6);
+    position:relative;
+  }
+  #admin::before {
+    content:'';
+    position:absolute; top:0; left:0; right:0;
+    height:1px; background: linear-gradient(90deg, transparent, var(--neon-yellow), transparent);
+  }
+  .admin-gate {
+    max-width: 600px; margin:0 auto;
+    text-align:center;
+  }
+  .admin-icon {
+    font-size:4rem; display:block; margin-bottom:24px;
+  }
+  .admin-gate h2 {
+    font-family:'Black Ops One'; font-size:2.5rem;
+    color: var(--neon-yellow); margin-bottom:16px;
+  }
+  .admin-gate p { color:rgba(255,255,255,0.4); margin-bottom:40px; font-size:1.1rem; line-height:1.6; }
+
+  /* MODAL */
+  .modal-overlay {
+    position:fixed; inset:0;
+    background:rgba(0,0,0,0.92);
+    backdrop-filter:blur(10px);
+    z-index:5000; display:none;
+    align-items:center; justify-content:center;
+  }
+  .modal-overlay.open { display:flex; }
+  .modal {
+    background: var(--dark2);
+    border:1px solid rgba(255,138,0,0.3);
+    padding:48px; max-width:580px; width:90%;
+    position:relative;
+    box-shadow: 0 0 60px rgba(255,138,0,0.1);
+    max-height:90vh; overflow-y:auto;
+  }
+  .modal-close {
+    position:absolute; top:20px; right:24px;
+    background:none; border:none; color:rgba(255,255,255,0.4);
+    font-size:1.5rem; cursor:pointer; font-family:'Orbitron';
+    transition:color 0.3s;
+  }
+  .modal-close:hover { color: var(--neon-green); }
+  .modal h3 {
+    font-family:'Black Ops One'; font-size:1.8rem;
+    margin-bottom:8px;
+  }
+  .modal .modal-sub {
+    font-family:'Share Tech Mono'; font-size:0.75rem;
+    color: var(--neon-cyan); letter-spacing:2px;
+    margin-bottom:32px; display:block;
+  }
+  .form-row { margin-bottom:20px; }
+  .form-row label {
+    display:block; font-family:'Share Tech Mono'; font-size:0.75rem;
+    color:rgba(255,255,255,0.5); letter-spacing:2px;
+    text-transform:uppercase; margin-bottom:8px;
+  }
+  .form-input, .form-select, .form-textarea {
+    width:100%; background:rgba(255,255,255,0.04);
+    border:1px solid rgba(255,255,255,0.1);
+    color:#fff; padding:14px 16px;
+    font-family:'Rajdhani'; font-size:1rem;
+    transition:border-color 0.3s; outline:none;
+  }
+  .form-input:focus, .form-select:focus, .form-textarea:focus {
+    border-color: var(--neon-green);
+    box-shadow: 0 0 15px rgba(255,138,0,0.1);
+  }
+  .form-textarea { min-height:100px; resize:vertical; }
+  .form-select { background:#0a0a0a; }
+  .modal-tabs { display:flex; gap:2px; margin-bottom:32px; }
+  .modal-tab {
+    flex:1; padding:14px;
+    font-family:'Orbitron'; font-size:0.75rem; font-weight:700;
+    letter-spacing:2px; text-transform:uppercase;
+    background:rgba(255,255,255,0.04);
+    border:1px solid rgba(255,255,255,0.08);
+    color:rgba(255,255,255,0.4); cursor:pointer;
+    transition:all 0.3s;
+  }
+  .modal-tab.active {
+    background:rgba(255,138,0,0.1);
+    border-color: var(--neon-green); color: var(--neon-green);
+  }
+  .tab-panel { display:none; }
+  .tab-panel.active { display:block; }
+  .success-msg {
+    display:none; text-align:center; padding:24px 0;
+  }
+  .success-msg.show { display:block; }
+  .success-msg .checkmark { font-size:3rem; display:block; margin-bottom:16px; }
+  .success-msg h4 { font-family:'Black Ops One'; font-size:1.5rem; color: var(--neon-green); margin-bottom:8px; }
+  .success-msg p { color:rgba(255,255,255,0.5); }
+
+  /* ADMIN DASHBOARD */
+  #admin-dashboard {
+    display:none; padding:40px 48px;
+    background: rgba(0,0,0,0.8);
+    border-top:1px solid rgba(255,228,94,0.2);
+  }
+  #admin-dashboard.visible { display:block; }
+  .dashboard-header {
+    display:flex; align-items:center; justify-content:space-between;
+    margin-bottom:40px; flex-wrap:wrap; gap:16px;
+  }
+  .dashboard-header h2 {
+    font-family:'Black Ops One'; font-size:2rem;
+    color: var(--neon-yellow);
+  }
+  .dash-stats { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; margin-bottom:40px; }
+  .dash-stat {
+    background:rgba(255,255,255,0.03);
+    border:1px solid rgba(255,255,255,0.06);
+    padding:24px;
+  }
+  .dash-stat-val {
+    font-family:'Orbitron'; font-size:2rem; font-weight:900;
+    color: var(--neon-yellow); display:block; margin-bottom:4px;
+  }
+  .dash-stat-label {
+    font-family:'Share Tech Mono'; font-size:0.7rem;
+    color:rgba(255,255,255,0.35); letter-spacing:1px;
+  }
+  .dash-signups { margin-bottom:40px; }
+  .dash-signups h3 {
+    font-family:'Orbitron'; font-size:0.9rem; font-weight:700;
+    letter-spacing:3px; text-transform:uppercase;
+    color:rgba(255,255,255,0.5); margin-bottom:20px;
+  }
+  .signup-row {
+    display:flex; align-items:center; gap:16px;
+    padding:16px 0; border-bottom:1px solid rgba(255,255,255,0.04);
+    font-family:'Rajdhani'; font-size:1rem;
+  }
+  .signup-avatar {
+    width:36px; height:36px; border-radius:50%;
+    background:rgba(255,138,0,0.15);
+    border:1px solid rgba(255,138,0,0.3);
+    display:flex; align-items:center; justify-content:center;
+    font-size:0.9rem;
+  }
+  .signup-name { flex:1; font-weight:600; }
+  .signup-time { font-family:'Share Tech Mono'; font-size:0.7rem; color:rgba(255,255,255,0.3); }
+  .signup-status {
+    font-family:'Share Tech Mono'; font-size:0.65rem; letter-spacing:1px;
+    padding:3px 10px; background:rgba(255,138,0,0.1);
+    color:var(--neon-green); border:1px solid rgba(255,138,0,0.2);
+  }
+  .post-run-form h3 {
+    font-family:'Orbitron'; font-size:0.9rem; font-weight:700;
+    letter-spacing:3px; text-transform:uppercase;
+    color:rgba(255,255,255,0.5); margin-bottom:20px;
+  }
+  .admin-runs-list {
+    max-width:700px;
+    margin-top:30px;
+  }
+  .admin-runs-list h3 {
+    font-family:'Orbitron';
+    font-size:0.85rem;
+    letter-spacing:2px;
+    text-transform:uppercase;
+    color:rgba(255,255,255,0.5);
+    margin-bottom:14px;
+  }
+  .admin-run-item {
+    border:1px solid rgba(255,228,94,0.2);
+    background:rgba(255,228,94,0.04);
+    padding:12px 14px;
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:16px;
+    margin-bottom:10px;
+  }
+  .admin-run-item strong { font-family:'Rajdhani'; font-size:1rem; }
+  .admin-run-item span {
+    font-family:'Share Tech Mono';
+    color:rgba(255,255,255,0.5);
+    font-size:0.67rem;
+    letter-spacing:1px;
+  }
+  .admin-run-count {
+    font-family:'Orbitron';
+    color:var(--neon-yellow);
+    font-size:0.85rem;
+  }
+
+  /* FOOTER */
+  footer {
+    background: #000;
+    border-top:1px solid rgba(255,138,0,0.1);
+    padding: 60px 48px 40px;
+  }
+  .footer-top {
+    display:flex; justify-content:space-between; align-items:flex-start;
+    margin-bottom:48px; flex-wrap:wrap; gap:40px;
+  }
+  .footer-brand {
+    font-family:'Black Ops One'; font-size:3rem;
+    color: var(--neon-green); text-shadow: var(--glow-green);
+    letter-spacing:4px;
+  }
+  .footer-tagline {
+    font-family:'Share Tech Mono'; font-size:0.75rem;
+    color:rgba(255,255,255,0.3); letter-spacing:2px; margin-top:8px;
+  }
+  .footer-links h5 {
+    font-family:'Share Tech Mono'; font-size:0.7rem;
+    color:rgba(255,255,255,0.3); letter-spacing:3px;
+    text-transform:uppercase; margin-bottom:16px;
+  }
+  .footer-links a {
+    display:block; color:rgba(255,255,255,0.5);
+    text-decoration:none; font-size:0.95rem;
+    margin-bottom:10px; transition:color 0.3s;
+  }
+  .footer-links a:hover { color: var(--neon-green); }
+  .footer-bottom {
+    display:flex; justify-content:space-between; align-items:center;
+    padding-top:24px; border-top:1px solid rgba(255,255,255,0.04);
+    flex-wrap:wrap; gap:16px;
+  }
+  .footer-copy {
+    font-family:'Share Tech Mono'; font-size:0.7rem;
+    color:rgba(255,255,255,0.2); letter-spacing:2px;
+  }
+
+  /* FLOATING PARTICLES */
+  .particle {
+    position:fixed; width:2px; height:2px;
+    background: var(--neon-green); border-radius:50%;
+    pointer-events:none; opacity:0;
+    animation: floatParticle var(--dur) linear infinite var(--delay);
+  }
+  @keyframes floatParticle {
+    0%{transform:translateY(100vh) translateX(0);opacity:0}
+    10%{opacity:0.6}
+    90%{opacity:0.3}
+    100%{transform:translateY(-100px) translateX(var(--drift));opacity:0}
+  }
+
+  @keyframes fadeUp {
+    from{opacity:0;transform:translateY(30px)} to{opacity:1;transform:translateY(0)}
+  }
+
+  /* RESPONSIVE */
+  @media(max-width:768px) {
+    nav { padding:16px 20px; }
+    .nav-links { display:none; }
+    #hero { padding-top:70px; }
+    .hero-title { font-size:clamp(3rem,15vw,5rem); }
+    .path-grid, .steps-grid { grid-template-columns:1fr; }
+    .stats-row { grid-template-columns:1fr 1fr; }
+    .chart-grid { grid-template-columns:1fr; }
+    #choose-path, #how-it-works, #map-section, #clubs, #analytics, #admin { padding:80px 20px; }
+    .dash-stats { grid-template-columns:1fr 1fr; }
+    .modal { padding:32px 24px; }
+  }
+  @media(max-width:1100px) {
+    .clubs-grid { grid-template-columns:1fr; }
+    .upcoming-runs-list { grid-template-columns:1fr; }
+  }
+  /* NOTIFICATION */
+  .notif {
+    position:fixed; top:100px; right:24px; z-index:8000;
+    background:rgba(0,0,0,0.95); border:1px solid var(--neon-green);
+    padding:16px 24px; max-width:320px;
+    font-family:'Share Tech Mono'; font-size:0.8rem;
+    color: var(--neon-green); letter-spacing:1px;
+    transform:translateX(400px); transition:transform 0.4s ease;
+    box-shadow: var(--glow-green);
+  }
+  .notif.show { transform:translateX(0); }
+  .hidden-by-role { display:none !important; }
+</style>
+</head>
+<body>
+
+<!-- CURSOR -->
+<div id="cursor"></div>
+<div id="cursor-trail"></div>
+
+<!-- NOTIFICATION -->
+<div class="notif" id="notif"></div>
+
+<!-- PARTICLES -->
+<div id="particles"></div>
+
+<!-- NAV -->
+<nav>
+  <div class="nav-logo">PACERS</div>
+  <div class="nav-links">
+    <a href="#clubs">Run Clubs</a>
+    <a href="#map-section">Map</a>
+    <a href="#popular">Popular</a>
+    <a href="#admin" id="navAdminLink">For Admins</a>
+  </div>
+  <div class="nav-role-wrap">
+    <span class="mode-badge" id="modeBadge"></span>
+    <button class="nav-cta" onclick="openModal('main')">Join Now</button>
+  </div>
+</nav>
+
+<!-- HERO -->
+<section id="hero">
+  <div class="hero-bg"></div>
+  <svg class="hero-track" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice">
+    <path class="track-path-glow" d="M 0 600 Q 200 100 500 200 Q 800 300 900 150 Q 1000 50 1200 200 L 1200 700 L 0 700 Z"/>
+    <path class="track-path" d="M -100 650 Q 200 100 500 200 Q 800 300 900 150 Q 1050 20 1300 180"/>
+    <path class="track-path" d="M -100 500 Q 300 400 400 250 Q 500 100 700 200 Q 900 300 1100 100 L 1300 80" style="animation-delay:1s;opacity:0.12"/>
+  </svg>
+  <div class="runner-dot"></div>
+  <p class="hero-eyebrow">// EVERY STEP. EVERY CITY. EVERY PACER.</p>
+  <h1 class="hero-title">
+    <span class="line1">RUN WITH</span>
+    <span class="line2" data-text="PACERS">PACERS</span>
+  </h1>
+  <p class="hero-sub">Discover. Connect. Conquer.</p>
+  <div class="hero-ctas">
+    <a href="#choose-path" class="btn-primary">Find Your Pace</a>
+    <a href="#clubs" class="btn-outline">Explore Clubs</a>
+  </div>
+  <div class="scroll-hint">
+    <span>SCROLL</span>
+    <div class="scroll-hint-line"></div>
+  </div>
+</section>
+
+<!-- QUOTES TICKER -->
+<div class="quotes-bar">
+  <div class="quotes-track" id="quotesTrack">
+    <span>⚡ <em>"The miracle isn't that I finished. It's that I had the courage to start."</em></span>
+    <span>🏃 <em>"Your only limit is you."</em></span>
+    <span>⚡ <em>"Run when you can. Walk if you have to. Crawl if you must."</em></span>
+    <span>🔥 <em>"Pain is temporary. Glory is forever."</em></span>
+    <span>⚡ <em>"The road is long but every step is progress."</em></span>
+    <span>🏃 <em>"Don't stop when you're tired. Stop when you're done."</em></span>
+    <span>⚡ <em>"Sweat is just fat crying."</em></span>
+    <span>🔥 <em>"One run at a time. One step at a time."</em></span>
+    <!-- Duplicate for seamless loop -->
+    <span>⚡ <em>"The miracle isn't that I finished. It's that I had the courage to start."</em></span>
+    <span>🏃 <em>"Your only limit is you."</em></span>
+    <span>⚡ <em>"Run when you can. Walk if you have to. Crawl if you must."</em></span>
+    <span>🔥 <em>"Pain is temporary. Glory is forever."</em></span>
+    <span>⚡ <em>"The road is long but every step is progress."</em></span>
+    <span>🏃 <em>"Don't stop when you're tired. Stop when you're done."</em></span>
+    <span>⚡ <em>"Sweat is just fat crying."</em></span>
+    <span>🔥 <em>"One run at a time. One step at a time."</em></span>
+  </div>
+</div>
+
+<!-- CHOOSE PATH -->
+<section id="choose-path">
+  <div style="text-align:center; margin-bottom:64px;">
+    <p class="section-label">// WHERE DO YOU STAND</p>
+    <h2 class="section-title">PICK YOUR<br><span style="color:var(--neon-green)">LANE</span></h2>
+  </div>
+  <div class="path-grid">
+    <div class="path-card" id="hostCard" onclick="goToAdminSection()">
+      <span class="path-icon">🎯</span>
+      <h3>HOST A RUN</h3>
+      <p>Create and manage your own run club. Set routes, post schedules, track your crew, and build a community that runs together.</p>
+      <button class="path-btn" onclick="goToAdminSection(event)">
+        Register as Admin <span>→</span>
+      </button>
+      <div class="corner"></div>
+    </div>
+    <div class="path-card" id="joinCard" onclick="goToRunnerSignup()">
+      <span class="path-icon">🏃</span>
+      <h3>JOIN A RUN</h3>
+      <p>Discover run clubs near you. Filter by pace, distance, or vibe. Sign up, show up, and become part of the pack.</p>
+      <button class="path-btn" onclick="goToRunnerSignup(event)">
+        Sign Up as Runner <span>→</span>
+      </button>
+      <div class="corner" style="border-color:rgba(255,179,71,0.2)"></div>
+    </div>
+  </div>
+</section>
+
+<!-- HOW IT WORKS — 4 STEPS 2x2 -->
+<section id="how-it-works">
+  <div style="text-align:center; margin-bottom:64px;">
+    <p class="section-label">// THE PROCESS</p>
+    <h2 class="section-title">HOW IT<br><span style="color:var(--neon-cyan)">WORKS</span></h2>
+  </div>
+  <div class="steps-grid" style="max-width:1000px;margin:0 auto;">
+    <div class="step-card" id="step1">
+      <div class="step-num">01</div>
+      <div class="step-icon-wrap"><span class="step-icon search"></span></div>
+      <h4>Step One</h4>
+      <h3>DISCOVER</h3>
+      <p>Browse run clubs from your city or anywhere in the world. Filter by pace, distance, timing and vibe.</p>
+    </div>
+    <div class="step-card" id="step2">
+      <div class="step-num">02</div>
+      <div class="step-icon-wrap" style="border-color:rgba(255,179,71,0.3)"><span class="step-icon check"></span></div>
+      <h4 style="color:var(--neon-cyan)">Step Two</h4>
+      <h3>CHOOSE</h3>
+      <p>Pick the club that matches your energy. See stats, reviews, regular runners, and upcoming routes.</p>
+    </div>
+    <div class="step-card" id="step3">
+      <div class="step-num">03</div>
+      <div class="step-icon-wrap" style="border-color:rgba(255,94,58,0.3)"><span class="step-icon form"></span></div>
+      <h4 style="color:var(--neon-pink)">Step Three</h4>
+      <h3>SIGN UP</h3>
+      <p>Reserve your slot in seconds. Get confirmation instantly. No hassle, no waiting.</p>
+    </div>
+    <div class="step-card" id="step4">
+      <div class="step-num">04</div>
+      <div class="step-icon-wrap" style="border-color:rgba(255,228,94,0.3)"><span class="step-icon flag"></span></div>
+      <h4 style="color:var(--neon-yellow)">Step Four</h4>
+      <h3>RUN</h3>
+      <p>Lace up. Show up. Run with your new crew. Every run is a chance to beat yesterday's version of you.</p>
+    </div>
+  </div>
+</section>
+
+<!-- MAP -->
+<section id="map-section">
+  <div style="margin-bottom:40px;">
+    <p class="section-label">// RUNS NEAR YOU</p>
+    <h2 class="section-title">FIND YOUR<br><span style="color:var(--neon-cyan)">TRIBE</span></h2>
+    <p style="color:rgba(255,255,255,0.4); margin-top:12px; font-size:1.1rem;">Your location detected automatically. Run clubs pinned where they happen.</p>
+  </div>
+  <div style="position:relative">
+    <div id="map"></div>
+    <div class="map-overlay-label" id="mapLabel">// LOADING YOUR LOCATION...</div>
+  </div>
+  <div class="map-legend" style="margin-top:20px">
+    <div class="legend-item"><div class="legend-dot" style="background:var(--neon-green);color:var(--neon-green)"></div> Run Club Venue</div>
+    <div class="legend-item"><div class="legend-dot" style="background:var(--neon-pink);color:var(--neon-pink)"></div> Your Location</div>
+    <div class="legend-item"><div class="legend-dot" style="background:var(--neon-cyan);color:var(--neon-cyan)"></div> Featured Club</div>
+  </div>
+</section>
+
+<!-- CLUBS DIRECTORY -->
+<section id="clubs">
+  <div class="clubs-header">
+    <div>
+      <p class="section-label">// ALL RUN CLUBS</p>
+      <h2 class="section-title">THE<br><span style="color:var(--neon-pink)">DIRECTORY</span></h2>
+    </div>
+    <div class="clubs-filter">
+      <button class="filter-btn active" onclick="filterClubs('all',this)">All</button>
+      <button class="filter-btn" onclick="filterClubs('beginner',this)">Beginner</button>
+      <button class="filter-btn" onclick="filterClubs('intermediate',this)">Intermediate</button>
+      <button class="filter-btn" onclick="filterClubs('elite',this)">Elite</button>
+    </div>
+  </div>
+  <div class="clubs-grid" id="clubsGrid"></div>
+  <div class="upcoming-runs">
+    <h3>// Upcoming Runs</h3>
+    <div class="upcoming-runs-list" id="upcomingRunsList"></div>
+  </div>
+</section>
+
+<!-- STATS -->
+<section id="stats">
+  <div style="text-align:center;margin-bottom:60px">
+    <p class="section-label">// BY THE NUMBERS</p>
+    <h2 class="section-title">PACERS IN<br><span style="color:var(--neon-green)">NUMBERS</span></h2>
+  </div>
+  <div class="stats-row">
+    <div class="stat-block">
+      <span class="stat-num" data-target="12400">0</span>
+      <span class="stat-name">Total Runners</span>
+    </div>
+    <div class="stat-block">
+      <span class="stat-num" data-target="340">0</span>
+      <span class="stat-name">Run Clubs</span>
+    </div>
+    <div class="stat-block">
+      <span class="stat-num" data-target="58">0<span class="stat-unit">+</span></span>
+      <span class="stat-name">Cities Active</span>
+    </div>
+    <div class="stat-block">
+      <span class="stat-num" data-target="9200">0</span>
+      <span class="stat-name">Runs Completed</span>
+    </div>
+  </div>
+</section>
+
+<!-- POPULAR & TOP RUNNERS -->
+<section id="popular">
+  <div style="margin-bottom:48px">
+    <p class="section-label">// COMMUNITY HIGHLIGHTS</p>
+    <h2 class="section-title">POPULAR<br><span style="color:var(--neon-cyan)">CLUBS & RUNNERS</span></h2>
+  </div>
+  <div style="display:grid; grid-template-columns:1fr 1fr; gap:24px; max-width:1100px; margin:0 auto;">
+    <div class="chart-card">
+      <h4>// MOST POPULAR RUN CLUBS</h4>
+      <div id="popularClubsList" style="display:flex; flex-direction:column; gap:16px; margin-top:20px;"></div>
+    </div>
+    <div class="chart-card">
+      <h4>// TOP 5 FREQUENT RUNNERS</h4>
+      <div id="topRunnersList" style="display:flex; flex-direction:column; gap:16px; margin-top:20px;"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ADMIN GATE -->
+<section id="admin">
+  <div class="admin-gate">
+    <p style="font-family:'Share Tech Mono'; font-size:0.75rem; color:var(--neon-yellow); letter-spacing:4px; text-transform:uppercase; margin-bottom:32px;">// ADMIN ACCESS</p>
+    <h2 style="font-family:'Black Ops One'; font-size:3.5rem; color:#fff; margin-bottom:16px; line-height:1.1;">The <span style="color:var(--neon-yellow); font-style:italic;">Captain's</span><br>Quarters</h2>
+    <p>Run club admins only. Register your club, post runs, track sign-ups, and manage your crew from your personal dashboard.</p>
+    <button class="btn-primary" onclick="openModal('admin-register')">Register Your Club</button>
+  </div>
+</section>
+
+<!-- ADMIN DASHBOARD (hidden until login) -->
+<div id="admin-dashboard">
+  <div class="dashboard-header">
+    <div>
+      <h2>ADMIN DASHBOARD</h2>
+      <p style="color:rgba(255,255,255,0.4);font-family:'Share Tech Mono';font-size:0.75rem;margin-top:4px" id="dashClubName">// YOUR CLUB</p>
+    </div>
+    <button class="btn-outline" onclick="logoutAdmin()" style="font-size:0.75rem;padding:10px 24px">Logout</button>
+  </div>
+  <div class="dash-stats">
+    <div class="dash-stat"><span class="dash-stat-val" id="dashTotalSignups">0</span><span class="dash-stat-label">Total Sign-Ups</span></div>
+    <div class="dash-stat"><span class="dash-stat-val" id="dashLastAttendance">0</span><span class="dash-stat-label">Last Run Attendance</span></div>
+    <div class="dash-stat"><span class="dash-stat-val">4.8 ⭐</span><span class="dash-stat-label">Average Rating</span></div>
+    <div class="dash-stat"><span class="dash-stat-val" id="dashUpcomingRuns">0</span><span class="dash-stat-label">Upcoming Runs</span></div>
+  </div>
+  <div class="dash-signups" style="max-width:700px">
+    <h3>// LATEST SIGN-UPS</h3>
+    <div class="signup-row"><div class="signup-avatar">👟</div><span class="signup-name">Ananya Sharma</span><span class="signup-time">Today 9:32 AM</span><span class="signup-status">Confirmed</span></div>
+    <div class="signup-row"><div class="signup-avatar">🏃</div><span class="signup-name">Kiran Mehta</span><span class="signup-time">Today 8:17 AM</span><span class="signup-status">Confirmed</span></div>
+    <div class="signup-row"><div class="signup-avatar">⚡</div><span class="signup-name">Priya Nair</span><span class="signup-time">Yesterday 11:44 PM</span><span class="signup-status">Confirmed</span></div>
+    <div class="signup-row"><div class="signup-avatar">🌟</div><span class="signup-name">Rahul Joshi</span><span class="signup-time">Yesterday 7:20 PM</span><span class="signup-status">Confirmed</span></div>
+    <div class="signup-row"><div class="signup-avatar">💪</div><span class="signup-name">Vikram Reddy</span><span class="signup-time">2 days ago</span><span class="signup-status">Confirmed</span></div>
+  </div>
+  <div class="post-run-form" style="max-width:700px;margin-top:40px">
+    <h3>// POST A NEW RUN</h3>
+    <div class="form-row"><label>Run Title</label><input class="form-input" placeholder="e.g. Sunday Morning 10K" id="postRunTitle"></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+      <div class="form-row"><label>Date</label><input type="date" class="form-input" id="postRunDate"></div>
+      <div class="form-row"><label>Time</label><input type="time" class="form-input" id="postRunTime"></div>
+    </div>
+    <div class="form-row"><label>Meeting Point</label><input class="form-input" placeholder="e.g. Cubbon Park Gate 2" id="postRunMeet"></div>
+    <div class="form-row"><label>Distance</label>
+      <select class="form-select" id="postRunDistance">
+        <option>5K</option><option>10K</option><option>Half Marathon</option><option>Custom Route</option>
+      </select>
+    </div>
+    <div class="form-row"><label>Route Notes</label><textarea class="form-textarea" placeholder="Describe the route, terrain, pace expectations..." id="postRunNotes"></textarea></div>
+    <button class="btn-primary" onclick="postRun()" style="margin-top:8px">Post This Run</button>
+  </div>
+  <div class="admin-runs-list">
+    <h3>// YOUR POSTED RUNS</h3>
+    <div id="adminRunsList"></div>
+  </div>
+</div>
+
+<!-- FOOTER -->
+<footer>
+  <div class="footer-top">
+    <div>
+      <div class="footer-brand">PACERS</div>
+      <div class="footer-tagline">// RUN ANYWHERE. RUN TOGETHER.</div>
+    </div>
+    <div class="footer-links">
+      <h5>Platform</h5>
+      <a href="#clubs">Find Clubs</a>
+      <a href="#map-section">Map View</a>
+      <a href="#admin" id="footerAdminHostLink">Host a Run</a>
+    </div>
+    <div class="footer-links">
+      <h5>Company</h5>
+      <a href="#">About Pacers</a>
+      <a href="#">Blog</a>
+      <a href="#">Contact</a>
+    </div>
+    <div class="footer-links">
+      <h5>Legal</h5>
+      <a href="#">Privacy Policy</a>
+      <a href="#">Terms of Use</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span class="footer-copy">© 2026 PACERS. ALL RIGHTS RESERVED.</span>
+    <span class="footer-copy">BUILT FOR RUNNERS. BY RUNNERS.</span>
+  </div>
+</footer>
+
+<!-- MODALS -->
+<div class="modal-overlay" id="modalOverlay" onclick="closeModalOutside(event)">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal()">✕</button>
+
+    <!-- MAIN MODAL -->
+    <div id="panel-main">
+      <h3>JOIN <span style="color:var(--neon-green)">PACERS</span></h3>
+      <span class="modal-sub">// CHOOSE HOW YOU RUN</span>
+      <div class="modal-tabs">
+        <button class="modal-tab active" onclick="switchTab('runner')">I'm a Runner</button>
+        <button class="modal-tab" onclick="switchTab('admin')">I'm an Admin</button>
+      </div>
+      <div class="tab-panel active" id="tab-runner">
+        <div class="form-row"><label>Full Name</label><input class="form-input" placeholder="Your name" id="runnerName"></div>
+        <div class="form-row"><label>Email</label><input class="form-input" type="email" placeholder="your@email.com" id="runnerEmail"></div>
+        <div class="form-row"><label>City</label><input class="form-input" placeholder="Your city" id="runnerCity"></div>
+        <div class="form-row"><label>Pace Level</label>
+          <select class="form-select" id="runnerPace">
+            <option>Beginner (6+ min/km)</option>
+            <option>Intermediate (4-6 min/km)</option>
+            <option>Elite (&lt;4 min/km)</option>
+          </select>
+        </div>
+        <div class="success-msg" id="runnerSuccess">
+          <span class="checkmark">✅</span>
+          <h4>YOU'RE IN!</h4>
+          <p>Welcome to the Pacers community. Start exploring run clubs.</p>
+        </div>
+        <button class="btn-primary" onclick="registerRunner()" style="width:100%;margin-top:8px" id="runnerSubmitBtn">Create Runner Account</button>
+      </div>
+      <div class="tab-panel" id="tab-admin">
+        <div class="form-row"><label>Club Name</label><input class="form-input" placeholder="Your run club name" id="adminClubName2"></div>
+        <div class="form-row"><label>Admin Email</label><input class="form-input" type="email" placeholder="admin@email.com" id="adminEmail2"></div>
+        <div class="form-row"><label>Password</label><input class="form-input" type="password" placeholder="Set a password" id="adminPass2"></div>
+        <div class="success-msg" id="adminSuccess2">
+          <span class="checkmark">🛡️</span>
+          <h4>CLUB REGISTERED!</h4>
+          <p>Your admin dashboard is now active.</p>
+        </div>
+        <button class="btn-primary" onclick="registerAdmin2()" style="width:100%;margin-top:8px" id="adminSubmitBtn2">Register Club</button>
+      </div>
+    </div>
+
+    <!-- ADMIN REGISTER PANEL -->
+    <div id="panel-admin-register" style="display:none">
+      <h3>HOST A <span style="color:var(--neon-yellow)">RUN</span></h3>
+      <span class="modal-sub">// REGISTER YOUR RUN CLUB</span>
+      <div class="form-row"><label>Club Name</label><input class="form-input" placeholder="e.g. Cubbon Pacers" id="adminClubName"></div>
+      <div class="form-row"><label>Admin Name</label><input class="form-input" placeholder="Your full name" id="adminName"></div>
+      <div class="form-row"><label>Email</label><input class="form-input" type="email" placeholder="admin@email.com" id="adminEmail"></div>
+      <div class="form-row"><label>Password</label><input class="form-input" type="password" placeholder="Set a password" id="adminPass"></div>
+      <div class="form-row"><label>Primary Location</label><input class="form-input" placeholder="e.g. Cubbon Park, Bangalore" id="adminLocation"></div>
+      <div class="form-row"><label>Run Frequency</label>
+        <select class="form-select" id="adminFreq">
+          <option>Weekly</option><option>Bi-weekly</option><option>Daily</option><option>Weekends only</option>
+        </select>
+      </div>
+      <div class="form-row"><label>Club Description</label><textarea class="form-textarea" placeholder="Tell runners about your club..." id="adminDesc"></textarea></div>
+      <div class="success-msg" id="adminRegSuccess">
+        <span class="checkmark">🛡️</span>
+        <h4>CLUB REGISTERED!</h4>
+        <p>Your admin dashboard is now active. Scroll down to manage your club.</p>
+      </div>
+      <button class="btn-primary" onclick="registerAdmin()" style="width:100%;margin-top:8px" id="adminRegBtn">Register Club</button>
+    </div>
+
+    <!-- RUNNER REGISTER PANEL -->
+    <div id="panel-runner-register" style="display:none">
+      <h3>JOIN THE <span style="color:var(--neon-green)">PACK</span></h3>
+      <span class="modal-sub">// CREATE YOUR RUNNER PROFILE</span>
+      <div class="form-row"><label>Full Name</label><input class="form-input" placeholder="Your name" id="rName"></div>
+      <div class="form-row"><label>Email</label><input class="form-input" type="email" placeholder="your@email.com" id="rEmail"></div>
+      <div class="form-row"><label>City</label><input class="form-input" placeholder="Your city" id="rCity"></div>
+      <div class="form-row"><label>Pace Level</label>
+        <select class="form-select" id="rPace">
+          <option>Beginner</option><option>Intermediate</option><option>Elite</option>
+        </select>
+      </div>
+      <div class="success-msg" id="runnerRegSuccess">
+        <span class="checkmark">✅</span>
+        <h4>YOU'RE A PACER!</h4>
+        <p>Welcome to the pack. Go find your tribe.</p>
+      </div>
+      <button class="btn-primary" onclick="registerRunnerDirect()" style="width:100%;margin-top:8px" id="runnerRegBtn">Join Pacers</button>
+    </div>
+
+    <!-- JOIN CLUB PANEL -->
+    <div id="panel-join-club" style="display:none">
+      <h3>JOIN <span style="color:var(--neon-green)" id="joinClubTitle">CLUB</span></h3>
+      <span class="modal-sub">// RESERVE YOUR SLOT</span>
+      <p id="joinContext" style="color:rgba(255,255,255,0.45); font-size:0.9rem; margin:-10px 0 18px;"></p>
+      <div class="form-row"><label>Your Name</label><input class="form-input" placeholder="Full name" id="joinName"></div>
+      <div class="form-row"><label>Email</label><input class="form-input" type="email" placeholder="your@email.com" id="joinEmail"></div>
+      <div class="form-row"><label>Phone (Optional)</label><input class="form-input" placeholder="+91 98765 43210" id="joinPhone"></div>
+      <div class="form-row"><label>Select Run Date</label>
+        <select class="form-select" id="joinDate">
+          <option>Saturday, April 5 — 6:00 AM</option>
+          <option>Sunday, April 6 — 6:30 AM</option>
+          <option>Saturday, April 12 — 6:00 AM</option>
+        </select>
+      </div>
+      <div class="success-msg" id="joinSuccess">
+        <span class="checkmark">🏃</span>
+        <h4>SLOT RESERVED!</h4>
+        <p>Check your email for confirmation. See you at the start line!</p>
+      </div>
+      <button class="btn-primary" onclick="joinClub()" style="width:100%;margin-top:8px" id="joinSubmitBtn">Reserve Slot</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─────────────────────────────────────
+// DATA
+// ─────────────────────────────────────
+const API_BASE = 'http://localhost:5000/api';
+const defaultClubs = [
+  { name:"Cubbon Pacers", location:"Cubbon Park, Bangalore", emoji:"🌿", runners:87, avgAttend:34, level:"beginner", rating:4.9, trend:92, badge:"hot", lat:12.9763, lng:77.5929 },
+  { name:"Church Street Striders", location:"Church Street, Bangalore", emoji:"🏙️", runners:112, avgAttend:45, level:"intermediate", rating:4.8, trend:85, badge:"active", lat:12.9716, lng:77.6060 },
+  { name:"Indiranagar Runners", location:"Indiranagar, Bangalore", emoji:"⚡", runners:65, avgAttend:28, level:"elite", rating:4.7, trend:78, badge:"new", lat:12.9784, lng:77.6408 },
+  { name:"Koramangala Krew", location:"Koramangala, Bangalore", emoji:"🔥", runners:94, avgAttend:41, level:"intermediate", rating:4.6, trend:88, badge:"hot", lat:12.9352, lng:77.6245 },
+  { name:"Jayanagar Joggers", location:"Jayanagar, Bangalore", emoji:"🌅", runners:43, avgAttend:18, level:"beginner", rating:4.5, trend:65, badge:"new", lat:12.9250, lng:77.5938 },
+  { name:"Whitefield Warriors", location:"Whitefield, Bangalore", emoji:"💪", runners:76, avgAttend:32, level:"elite", rating:4.8, trend:90, badge:"active", lat:12.9698, lng:77.7500 },
+];
+
+let clubs = [...defaultClubs];
+
+let activeFilter = 'all';
+let adminLoggedIn = false;
+let currentAdminName = '';
+let currentAdminClubId = null;
+let currentRole = null;
+let selectedJoinRunId = null;
+let postedRuns = [];
+const RUNS_REFRESH_MS = 8000;
+const defaultJoinDateOptions = `
+  <option>Saturday, April 5 — 6:00 AM</option>
+  <option>Sunday, April 6 — 6:30 AM</option>
+  <option>Saturday, April 12 — 6:00 AM</option>
+`;
+
+function setRole(role) {
+  currentRole = role;
+  if (role) {
+    localStorage.setItem('pacers_role', role);
+  } else {
+    localStorage.removeItem('pacers_role');
+  }
+  applyRoleUI();
+}
+
+function applyRoleUI() {
+  const isRunner = currentRole === 'runner';
+  const isAdmin = currentRole === 'admin';
+  const adminSection = document.getElementById('admin');
+  const adminDash = document.getElementById('admin-dashboard');
+  const navAdminLink = document.getElementById('navAdminLink');
+  const footerAdminHostLink = document.getElementById('footerAdminHostLink');
+  const hostCard = document.getElementById('hostCard');
+  const modeBadge = document.getElementById('modeBadge');
+
+  [adminSection, navAdminLink, footerAdminHostLink, hostCard].forEach((el) => {
+    if (!el) return;
+    el.classList.toggle('hidden-by-role', isRunner);
+  });
+
+  if (isRunner && adminDash) {
+    adminDash.classList.remove('visible');
+  }
+
+  if (modeBadge) {
+    modeBadge.classList.remove('show', 'runner', 'admin');
+    modeBadge.textContent = '';
+
+    if (isRunner) {
+      modeBadge.textContent = 'Runner Mode';
+      modeBadge.classList.add('show', 'runner');
+    } else if (isAdmin) {
+      modeBadge.textContent = 'Admin Mode';
+      modeBadge.classList.add('show', 'admin');
+    }
+  }
+}
+
+// Always start in neutral mode: show both Admin and Runner choices.
+applyRoleUI();
+
+// ─────────────────────────────────────
+// CURSOR
+// ─────────────────────────────────────
+const cursor = document.getElementById('cursor');
+const cursorTrail = document.getElementById('cursor-trail');
+let mx=0,my=0,tx=0,ty=0;
+document.addEventListener('mousemove', e => {
+  mx = e.clientX; my = e.clientY;
+  cursor.style.left = mx+'px'; cursor.style.top = my+'px';
+});
+function animateTrail(){
+  tx += (mx-tx)*0.15; ty += (my-ty)*0.15;
+  cursorTrail.style.left = tx+'px'; cursorTrail.style.top = ty+'px';
+  requestAnimationFrame(animateTrail);
+}
+animateTrail();
+document.querySelectorAll('button,a,.club-card,.path-card').forEach(el=>{
+  el.addEventListener('mouseenter',()=>{cursor.style.transform='translate(-50%,-50%) scale(2)';cursor.style.background='var(--neon-cyan)';});
+  el.addEventListener('mouseleave',()=>{cursor.style.transform='translate(-50%,-50%) scale(1)';cursor.style.background='var(--neon-green)';});
+});
+
+// ─────────────────────────────────────
+// PARTICLES
+// ─────────────────────────────────────
+const pContainer = document.getElementById('particles');
+for(let i=0;i<25;i++){
+  const p = document.createElement('div');
+  p.className='particle';
+  p.style.cssText=`left:${Math.random()*100}vw;--dur:${8+Math.random()*12}s;--delay:${Math.random()*10}s;--drift:${(Math.random()-0.5)*200}px`;
+  pContainer.appendChild(p);
+}
+
+async function apiFetch(path, options = {}) {
+  const response = await fetch(`${API_BASE}${path}`, options);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.error || `Request failed: ${response.status}`);
+  }
+  return data;
+}
+
+function normalizeClub(c) {
+  return {
+    id: c.id,
+    name: c.name,
+    location: c.location,
+    emoji: c.emoji || '🏃',
+    runners: c.runners_count || 0,
+    avgAttend: c.avg_attendance || 0,
+    level: c.level || 'beginner',
+    rating: Number(c.rating || 0),
+    trend: c.trend || 0,
+    badge: c.badge || 'active',
+    lat: Number(c.latitude) || 12.9716,
+    lng: Number(c.longitude) || 77.5946
+  };
+}
+
+function normalizeRun(r) {
+  return {
+    id: r.id,
+    club_id: r.club_id,
+    club: r.club_name || 'Run Club',
+    title: r.title,
+    date: String(r.run_date).slice(0, 10),
+    time: String(r.run_time).slice(0, 5),
+    meeting: r.meeting_point || 'Location TBA',
+    distance: r.distance || 'Custom',
+    notes: r.route_notes || '',
+    signups: r.signups_count || 0,
+    max_signups: r.max_signups || 50
+  };
+}
+
+async function initializeAppData() {
+  try {
+    const backendClubs = await apiFetch('/clubs');
+    clubs = backendClubs.map(normalizeClub);
+    renderClubs(activeFilter);
+
+    if (map) {
+      const center = map.getCenter();
+      initMap(center.lat, center.lng);
+    }
+  } catch (err) {
+    showNotif('Backend offline. Showing local club data.');
+  }
+
+  await Promise.all([
+    loadRunsFromApi(),
+    loadPopularDataFromApi()
+  ]);
+
+  setInterval(() => {
+    loadRunsFromApi();
+  }, RUNS_REFRESH_MS);
+}
+
+async function loadRunsFromApi() {
+  try {
+    const runs = await apiFetch('/runs');
+    postedRuns = runs.map(normalizeRun);
+    renderUpcomingRuns();
+    if (adminLoggedIn) {
+      renderAdminRuns();
+    }
+  } catch {
+    postedRuns = [];
+    renderUpcomingRuns();
+  }
+}
+
+async function loadPopularDataFromApi() {
+  const clubsList = document.getElementById('popularClubsList');
+  const runnersList = document.getElementById('topRunnersList');
+
+  try {
+    const [topClubs, topRunners] = await Promise.all([
+      apiFetch('/stats/top-clubs'),
+      apiFetch('/stats/top-runners')
+    ]);
+
+    clubsList.innerHTML = topClubs.map((c,i) => `
+      <div style="padding:12px; border-left:3px solid var(--neon-green); background:rgba(255,138,0,0.05);">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <div><strong>${i+1}. ${c.name}</strong><br><span style="font-size:0.8rem;color:rgba(255,255,255,0.5)">${c.location}</span></div>
+          <div style="text-align:right; font-family:Orbitron;"><div style="font-size:1.5rem;color:var(--neon-green)">${c.runners_count || 0}</div><div style="font-size:0.7rem;color:rgba(255,255,255,0.4)">Members</div></div>
+        </div>
+      </div>
+    `).join('');
+
+    runnersList.innerHTML = topRunners.map((r,i) => `
+      <div style="padding:12px; border-left:3px solid var(--neon-cyan); background:rgba(255,179,71,0.05);">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <div><strong>${i+1}. ${r.name}</strong><br><span style="font-size:0.8rem;color:rgba(255,255,255,0.5)">${r.runs_attended || 0} runs attended</span></div>
+        </div>
+      </div>
+    `).join('');
+  } catch {
+    clubsList.innerHTML = '<div style="opacity:0.7">Stats available when backend is running.</div>';
+    runnersList.innerHTML = '<div style="opacity:0.7">Stats available when backend is running.</div>';
+  }
+}
+
+// ─────────────────────────────────────
+// CLUBS RENDER
+// ─────────────────────────────────────
+function renderClubs(filter='all'){
+  const grid = document.getElementById('clubsGrid');
+  const filtered = filter==='all' ? clubs : clubs.filter(c=>c.level===filter);
+  grid.innerHTML = filtered.map((c,i)=>`
+    <div class="club-card" style="transition-delay:${i*0.08}s" data-level="${c.level}">
+      <div class="club-top">
+        <div class="club-avatar">${c.emoji}</div>
+        <span class="club-badge badge-${c.badge}">${c.badge==='hot'?'🔥 HOT':c.badge==='new'?'✨ NEW':'✅ ACTIVE'}</span>
+      </div>
+      <div class="club-name">${c.name}</div>
+      <div class="club-location">📍 ${c.location}</div>
+      <div class="club-stats">
+        <div class="club-stat"><span class="club-stat-val">${c.runners}</span><span class="club-stat-label">Members</span></div>
+        <div class="club-stat"><span class="club-stat-val">${c.avgAttend}</span><span class="club-stat-label">Avg Attend</span></div>
+        <div class="club-stat"><span class="club-stat-val">${c.rating}⭐</span><span class="club-stat-label">Rating</span></div>
+      </div>
+      <div class="club-bar-wrap">
+        <div class="club-bar-label"><span>Popularity</span><span>${c.trend}%</span></div>
+        <div class="club-bar"><div class="club-bar-fill" style="width:${c.trend}%"></div></div>
+      </div>
+      <button class="club-join-btn" onclick="openJoinModal('${c.name}')">Reserve a Slot →</button>
+    </div>
+  `).join('');
+  setTimeout(()=>{
+    document.querySelectorAll('.club-card').forEach(el=>el.classList.add('visible'));
+  },100);
+}
+renderClubs();
+renderUpcomingRuns();
+initializeAppData();
+
+function filterClubs(f, btn){
+  activeFilter=f;
+  document.querySelectorAll('.filter-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  renderClubs(f);
+}
+
+function renderUpcomingRuns(){
+  const list = document.getElementById('upcomingRunsList');
+  if(!list) return;
+
+  if(postedRuns.length===0){
+    list.innerHTML = '<div class="run-row"><div><h5>No runs posted yet</h5><div class="run-meta">Admins can post runs from The Captain\'s Quarters.</div></div></div>';
+    return;
+  }
+
+  list.innerHTML = postedRuns
+    .slice()
+    .sort((a,b)=> new Date(a.date+'T'+a.time) - new Date(b.date+'T'+b.time))
+    .map(run => `
+      <div class="run-row">
+        <div>
+          <h5>${run.title}</h5>
+          <div class="run-meta">${run.club} • ${run.date} • ${run.time} • ${run.distance} • ${run.meeting}</div>
+          <div class="run-signups">${run.signups} runners registered • ${Math.max((run.max_signups || 50) - run.signups, 0)} slots left</div>
+        </div>
+        <button class="run-join-btn" onclick="openRunJoinModal(${run.id})">Join Run</button>
+      </div>
+    `).join('');
+}
+
+function renderAdminRuns(){
+  const container = document.getElementById('adminRunsList');
+  if(!container) return;
+
+  const ownRuns = postedRuns.filter(r => !currentAdminClubId || r.club_id === currentAdminClubId);
+  if(ownRuns.length===0){
+    container.innerHTML = '<div class="admin-run-item"><div><strong>No runs posted yet</strong><br><span>Post your first run above.</span></div><div class="admin-run-count">0 signups</div></div>';
+    updateAdminDashboardStats([]);
+    return;
+  }
+
+  const sorted = ownRuns.slice().sort((a,b)=> new Date(b.date+'T'+b.time) - new Date(a.date+'T'+a.time));
+  container.innerHTML = sorted.map(run => `
+    <div class="admin-run-item">
+      <div>
+        <strong>${run.title}</strong><br>
+        <span>${run.date} • ${run.time} • ${run.distance} • ${run.meeting}</span>
+      </div>
+      <div class="admin-run-count">${run.signups} signups</div>
+    </div>
+  `).join('');
+
+  updateAdminDashboardStats(sorted);
+}
+
+function updateAdminDashboardStats(runs){
+  const total = runs.reduce((sum, run)=>sum + run.signups, 0);
+  const last = runs.length ? runs[0].signups : 0;
+  document.getElementById('dashTotalSignups').textContent = total;
+  document.getElementById('dashLastAttendance').textContent = last;
+  document.getElementById('dashUpcomingRuns').textContent = runs.length;
+}
+
+function openRunJoinModal(runId){
+  const run = postedRuns.find(r=>r.id===runId);
+  if(!run) return;
+
+  selectedJoinRunId = runId;
+  openModal('join-club');
+
+  document.getElementById('joinClubTitle').textContent = run.title;
+  document.getElementById('joinContext').textContent = `${run.club} • ${run.meeting}`;
+  document.getElementById('joinDate').innerHTML = `<option>${run.date} — ${run.time}</option>`;
+
+  const savedName = localStorage.getItem('pacers_runner_name') || '';
+  const savedEmail = localStorage.getItem('pacers_runner_email') || '';
+  if(savedName) document.getElementById('joinName').value = savedName;
+  if(savedEmail) document.getElementById('joinEmail').value = savedEmail;
+}
+
+function clearPostRunForm(){
+  document.getElementById('postRunTitle').value = '';
+  document.getElementById('postRunDate').value = '';
+  document.getElementById('postRunTime').value = '';
+  document.getElementById('postRunMeet').value = '';
+  document.getElementById('postRunDistance').selectedIndex = 0;
+  document.getElementById('postRunNotes').value = '';
+}
+
+// ─────────────────────────────────────
+// MAP
+// ─────────────────────────────────────
+let map;
+function initMap(lat, lng){
+  if(map){ map.remove(); }
+  map = L.map('map').setView([lat, lng], 12);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+    attribution:'© OpenStreetMap contributors', maxZoom:18
+  }).addTo(map);
+
+  // User location marker
+  const userIcon = L.divIcon({
+    html:`<div style="width:16px;height:16px;background:var(--neon-pink);border-radius:50%;box-shadow:0 0 15px #FF5E3A,0 0 30px #FF5E3A;border:2px solid #fff"></div>`,
+    iconAnchor:[8,8], className:''
+  });
+  L.marker([lat,lng],{icon:userIcon}).addTo(map)
+    .bindPopup('<b style="font-family:Orbitron;color:#FF5E3A">YOU ARE HERE</b>');
+
+  // Club markers
+  clubs.forEach(c=>{
+    const clubIcon = L.divIcon({
+      html:`<div style="background:#000;border:1.5px solid #FF8A00;padding:4px 8px;font-family:Share Tech Mono;font-size:10px;color:#FF8A00;white-space:nowrap;box-shadow:0 0 10px #FF8A00">${c.emoji} ${c.name}</div>`,
+      className:'', iconAnchor:[0,0]
+    });
+    L.marker([c.lat, c.lng],{icon:clubIcon}).addTo(map)
+      .bindPopup(`<div style="font-family:Rajdhani;min-width:160px"><b style="font-family:Black Ops One;color:#FF8A00">${c.name}</b><br><span style="color:#aaa">📍 ${c.location}</span><br><span style="color:#FF8A00">👥 ${c.runners} members</span><br><span>⭐ ${c.rating}</span></div>`);
+  });
+
+  document.getElementById('mapLabel').textContent = `// YOUR LOCATION DETECTED — ${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+}
+
+// Try geolocation, fallback to Bangalore
+if(navigator.geolocation){
+  navigator.geolocation.getCurrentPosition(
+    pos => initMap(pos.coords.latitude, pos.coords.longitude),
+    () => initMap(12.9716, 77.5946)
+  );
+} else {
+  initMap(12.9716, 77.5946);
+}
+
+// ─────────────────────────────────────
+// CHARTS
+// ─────────────────────────────────────
+// Loaded from backend by loadPopularDataFromApi()
+
+// ─────────────────────────────────────
+// SCROLL ANIMATIONS
+// ─────────────────────────────────────
+const observer = new IntersectionObserver((entries)=>{
+  entries.forEach(e=>{
+    if(e.isIntersecting) e.target.classList.add('visible');
+  });
+},{threshold:0.15});
+document.querySelectorAll('.path-card,.step-card').forEach(el=>observer.observe(el));
+
+// Counter animation
+const counterObs = new IntersectionObserver((entries)=>{
+  entries.forEach(e=>{
+    if(e.isIntersecting){
+      animateCounters();
+      counterObs.disconnect();
+    }
+  });
+},{threshold:0.3});
+const statsSection = document.getElementById('stats');
+if(statsSection) counterObs.observe(statsSection);
+
+function animateCounters(){
+  document.querySelectorAll('[data-target]').forEach(el=>{
+    const target = parseInt(el.getAttribute('data-target'));
+    const unit = el.querySelector('.stat-unit')?.outerHTML||'';
+    let current=0;
+    const step = target/80;
+    const interval = setInterval(()=>{
+      current = Math.min(current+step, target);
+      el.innerHTML = Math.floor(current).toLocaleString() + unit;
+      if(current>=target) clearInterval(interval);
+    },20);
+  });
+}
+
+// ─────────────────────────────────────
+// CHOOSE PATH NAVIGATION
+// ─────────────────────────────────────
+function goToAdminSection(event){
+  if(event) event.stopPropagation();
+  if (currentRole === 'runner') {
+    showNotif('You are logged in as runner. Admin zone is restricted.');
+    return;
+  }
+  const adminSection = document.getElementById('admin');
+  if(adminSection){
+    adminSection.scrollIntoView({ behavior:'smooth', block:'start' });
+  }
+}
+
+function goToRunnerSignup(event){
+  if(event) event.stopPropagation();
+  openModal('runner-register');
+}
+
+// ─────────────────────────────────────
+// MODAL
+// ─────────────────────────────────────
+function openModal(panel){
+  if(panel === 'admin-register' && currentRole === 'runner'){
+    showNotif('Runner account cannot open admin registration.');
+    return;
+  }
+  resetModalState();
+  document.querySelectorAll('[id^="panel-"]').forEach(p=>p.style.display='none');
+  document.getElementById('panel-'+panel).style.display='block';
+  document.getElementById('modalOverlay').classList.add('open');
+}
+function closeModal(){
+  document.getElementById('modalOverlay').classList.remove('open');
+  resetModalState();
+}
+function closeModalOutside(e){ if(e.target===document.getElementById('modalOverlay')) closeModal(); }
+function openJoinModal(clubName){
+  selectedJoinRunId = null;
+  document.getElementById('joinClubTitle').textContent = clubName;
+  document.getElementById('joinContext').textContent = '';
+  document.getElementById('joinDate').innerHTML = defaultJoinDateOptions;
+  openModal('join-club');
+}
+function switchTab(tab){
+  document.querySelectorAll('.modal-tab').forEach(t=>t.classList.remove('active'));
+  document.querySelectorAll('.tab-panel').forEach(t=>t.classList.remove('active'));
+  event.target.classList.add('active');
+  document.getElementById('tab-'+tab).classList.add('active');
+}
+function resetModalState(){
+  const modal = document.getElementById('modalOverlay');
+  modal.querySelectorAll('.success-msg').forEach(el=>el.classList.remove('show'));
+
+  ['runnerSubmitBtn','adminSubmitBtn2','adminRegBtn','runnerRegBtn','joinSubmitBtn'].forEach(id=>{
+    const btn = document.getElementById(id);
+    if(btn) btn.style.display = 'block';
+  });
+
+  modal.querySelectorAll('input, textarea').forEach(field=>{
+    field.value = '';
+  });
+  modal.querySelectorAll('select').forEach(sel=>{
+    sel.selectedIndex = 0;
+  });
+
+  document.querySelectorAll('.modal-tab').forEach((tab, idx)=>{
+    tab.classList.toggle('active', idx === 0);
+  });
+  document.querySelectorAll('.tab-panel').forEach((panel, idx)=>{
+    panel.classList.toggle('active', idx === 0);
+  });
+}
+
+// ─────────────────────────────────────
+// REGISTER / AUTH
+// ─────────────────────────────────────
+async function registerRunner(){
+  const name = document.getElementById('runnerName').value.trim();
+  const email = document.getElementById('runnerEmail').value.trim();
+  const city = document.getElementById('runnerCity').value.trim();
+  const paceLevel = document.getElementById('runnerPace').value;
+
+  if(!name || !email){ showNotif('Please enter name and email.'); return; }
+
+  try {
+    const result = await apiFetch('/runners/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, email, city, pace_level: paceLevel })
+    });
+
+    localStorage.setItem('pacers_runner_name', name);
+    localStorage.setItem('pacers_runner_email', email);
+    localStorage.setItem('pacers_runner_id', String(result.runner.id));
+    adminLoggedIn = false;
+    currentAdminName = '';
+    currentAdminClubId = null;
+    localStorage.removeItem('pacers_admin_token');
+    localStorage.removeItem('pacers_admin_club_id');
+    localStorage.removeItem('pacers_admin_club_name');
+    setRole('runner');
+    document.getElementById('admin-dashboard').classList.remove('visible');
+    document.getElementById('runnerSuccess').classList.add('show');
+    document.getElementById('runnerSubmitBtn').style.display='none';
+    setTimeout(closeModal, 2500);
+    showNotif(`Welcome, ${name}! You're now a Pacer.`);
+  } catch (err) {
+    showNotif(err.message || 'Runner registration failed.');
+  }
+}
+async function registerRunnerDirect(){
+  const name = document.getElementById('rName').value.trim();
+  const email = document.getElementById('rEmail').value.trim();
+  const city = document.getElementById('rCity').value.trim();
+  const paceLevel = document.getElementById('rPace').value;
+
+  if(!name || !email){ showNotif('Please enter name and email.'); return; }
+
+  try {
+    const result = await apiFetch('/runners/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, email, city, pace_level: paceLevel })
+    });
+
+    localStorage.setItem('pacers_runner_name', name);
+    localStorage.setItem('pacers_runner_email', email);
+    localStorage.setItem('pacers_runner_id', String(result.runner.id));
+    adminLoggedIn = false;
+    currentAdminName = '';
+    currentAdminClubId = null;
+    localStorage.removeItem('pacers_admin_token');
+    localStorage.removeItem('pacers_admin_club_id');
+    localStorage.removeItem('pacers_admin_club_name');
+    setRole('runner');
+    document.getElementById('admin-dashboard').classList.remove('visible');
+    document.getElementById('runnerRegSuccess').classList.add('show');
+    document.getElementById('runnerRegBtn').style.display='none';
+    setTimeout(closeModal, 2500);
+    showNotif(`Welcome, ${name}! Go find your tribe.`);
+  } catch (err) {
+    showNotif(err.message || 'Runner registration failed.');
+  }
+}
+async function registerAdmin(){
+  const clubName = document.getElementById('adminClubName').value.trim();
+  const adminName = document.getElementById('adminName').value.trim();
+  const email = document.getElementById('adminEmail').value.trim();
+  const pass = document.getElementById('adminPass').value.trim();
+  const primaryLocation = document.getElementById('adminLocation').value.trim();
+  const frequency = document.getElementById('adminFreq').value;
+  const clubDescription = document.getElementById('adminDesc').value.trim();
+
+  if(!clubName || !adminName || !email || !pass){ showNotif('Please fill all required fields!'); return; }
+
+  try {
+    const result = await apiFetch('/admins/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        club_name: clubName,
+        admin_name: adminName,
+        email,
+        password: pass,
+        primary_location: primaryLocation,
+        frequency,
+        club_description: clubDescription
+      })
+    });
+
+    adminLoggedIn = true;
+    currentAdminName = clubName;
+    currentAdminClubId = result.club?.id || null;
+    localStorage.setItem('pacers_admin_token', result.token);
+    localStorage.setItem('pacers_admin_club_id', String(currentAdminClubId || ''));
+    localStorage.setItem('pacers_admin_club_name', clubName);
+    setRole('admin');
+
+    document.getElementById('adminRegSuccess').classList.add('show');
+    document.getElementById('adminRegBtn').style.display='none';
+    setTimeout(()=>{
+      closeModal();
+      showAdminDashboard(clubName);
+    },1200);
+    showNotif(`Club "${clubName}" registered successfully.`);
+    await loadRunsFromApi();
+  } catch (err) {
+    showNotif(err.message || 'Admin registration failed.');
+  }
+}
+async function registerAdmin2(){
+  const clubName = document.getElementById('adminClubName2').value.trim();
+  const email = document.getElementById('adminEmail2').value.trim();
+  const pass = document.getElementById('adminPass2').value.trim();
+  if(!clubName || !email || !pass){ showNotif('Please fill all required fields!'); return; }
+
+  try {
+    const result = await apiFetch('/admins/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        club_name: clubName,
+        admin_name: 'Admin',
+        email,
+        password: pass,
+        primary_location: 'Location TBD',
+        frequency: 'Weekly',
+        club_description: ''
+      })
+    });
+
+    adminLoggedIn = true;
+    currentAdminName = clubName;
+    currentAdminClubId = result.club?.id || null;
+    localStorage.setItem('pacers_admin_token', result.token);
+    localStorage.setItem('pacers_admin_club_id', String(currentAdminClubId || ''));
+    localStorage.setItem('pacers_admin_club_name', clubName);
+    setRole('admin');
+
+    document.getElementById('adminSuccess2').classList.add('show');
+    document.getElementById('adminSubmitBtn2').style.display='none';
+    setTimeout(()=>{
+      closeModal();
+      showAdminDashboard(clubName);
+    },1200);
+    showNotif(`Club "${clubName}" registered successfully.`);
+    await loadRunsFromApi();
+  } catch (err) {
+    showNotif(err.message || 'Admin registration failed.');
+  }
+}
+function showAdminDashboard(name){
+  const dash = document.getElementById('admin-dashboard');
+  const savedClubId = localStorage.getItem('pacers_admin_club_id');
+  if (savedClubId) {
+    currentAdminClubId = Number(savedClubId);
+  }
+  document.getElementById('dashClubName').textContent = `// ${name.toUpperCase()} — ADMIN PANEL`;
+  dash.classList.add('visible');
+  renderAdminRuns();
+  dash.scrollIntoView({behavior:'smooth',block:'start'});
+  loadRunsFromApi();
+}
+function logoutAdmin(){
+  adminLoggedIn=false;
+  currentAdminClubId = null;
+  localStorage.removeItem('pacers_admin_token');
+  localStorage.removeItem('pacers_admin_club_id');
+  localStorage.removeItem('pacers_admin_club_name');
+  if (localStorage.getItem('pacers_runner_id') || localStorage.getItem('pacers_runner_name')) {
+    setRole('runner');
+  } else {
+    setRole(null);
+  }
+  document.getElementById('admin-dashboard').classList.remove('visible');
+  showNotif('Logged out successfully.');
+}
+async function joinClub(){
+  const name = document.getElementById('joinName').value.trim();
+  const email = document.getElementById('joinEmail').value.trim();
+  if(!name){ showNotif('Please enter your name!'); return; }
+
+  localStorage.setItem('pacers_runner_name', name);
+  if(email) localStorage.setItem('pacers_runner_email', email);
+
+  if(selectedJoinRunId){
+    const run = postedRuns.find(r=>r.id===selectedJoinRunId);
+    if(!run){ showNotif('Run not found. Please try again.'); return; }
+
+    try {
+      let runnerId = Number(localStorage.getItem('pacers_runner_id'));
+
+      if(!runnerId && email){
+        const runner = await apiFetch(`/runners/${encodeURIComponent(email)}`);
+        runnerId = runner.id;
+        localStorage.setItem('pacers_runner_id', String(runnerId));
+      }
+
+      if(!runnerId){
+        showNotif('Please create your runner account first.');
+        openModal('runner-register');
+        return;
+      }
+
+      await apiFetch('/signups', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ run_id: run.id, runner_id: runnerId })
+      });
+
+      await loadRunsFromApi();
+      document.getElementById('joinSuccess').classList.add('show');
+      document.getElementById('joinSubmitBtn').style.display='none';
+      setTimeout(()=>{
+        closeModal();
+        selectedJoinRunId = null;
+      },2200);
+      showNotif(`Registered for ${run.title}. See you there, ${name}!`);
+      return;
+    } catch (err) {
+      showNotif(err.message || 'Could not register for run.');
+      return;
+    }
+  }
+
+  document.getElementById('joinSuccess').classList.add('show');
+  document.getElementById('joinSubmitBtn').style.display='none';
+  setTimeout(closeModal,2500);
+  showNotif(`Slot reserved! See you at the start line, ${name}! 🏁`);
+}
+async function postRun(){
+  if(!adminLoggedIn){
+    showNotif('Please register/login as admin first.');
+    return;
+  }
+
+  const title = document.getElementById('postRunTitle').value.trim();
+  const date = document.getElementById('postRunDate').value;
+  const time = document.getElementById('postRunTime').value;
+  const meeting = document.getElementById('postRunMeet').value.trim();
+  const distance = document.getElementById('postRunDistance').value;
+  const notes = document.getElementById('postRunNotes').value.trim();
+
+  if(!title || !date || !time || !meeting){
+    showNotif('Please fill title, date, time, and meeting point.');
+    return;
+  }
+
+  const token = localStorage.getItem('pacers_admin_token');
+  const clubId = currentAdminClubId || Number(localStorage.getItem('pacers_admin_club_id'));
+  if(!token || !clubId){
+    showNotif('Admin session missing. Please register/login again.');
+    return;
+  }
+
+  try {
+    await apiFetch('/runs', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+      },
+      body: JSON.stringify({
+        club_id: clubId,
+        title,
+        run_date: date,
+        run_time: time,
+        meeting_point: meeting,
+        distance,
+        route_notes: notes
+      })
+    });
+
+    clearPostRunForm();
+    await loadRunsFromApi();
+    showNotif('Run posted successfully and now visible to runners.');
+  } catch (err) {
+    showNotif(err.message || 'Failed to post run.');
+  }
+}
+
+// ─────────────────────────────────────
+// NOTIFICATION
+// ─────────────────────────────────────
+function showNotif(msg){
+  const n = document.getElementById('notif');
+  n.textContent = msg; n.classList.add('show');
+  setTimeout(()=>n.classList.remove('show'), 3500);
+}
+</script>
+</body>
+</html>
